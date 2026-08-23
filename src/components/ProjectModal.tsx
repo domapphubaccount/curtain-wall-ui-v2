@@ -41,11 +41,11 @@ export default function ProjectModal({ mode, onClose }: Props) {
 
   function save() {
     if (!name.trim() || !key.trim()) return;
-    const existingMembers = project?.members ?? [];
+    const now = new Date().toISOString();
     const members: Member[] = users
       .filter((user) => user.active && selectedUserIds.has(user.id))
       .map((user) => {
-        const existing = existingMembers.find((member) => member.userId === user.id);
+        const existing = editing ? project.members.find((member) => member.userId === user.id) : undefined;
         return {
           id: existing?.id ?? uid(),
           userId: user.id,
@@ -53,7 +53,7 @@ export default function ProjectModal({ mode, onClose }: Props) {
           role: user.jobTitle,
           email: user.email,
           color: user.color,
-          invitedAt: existing?.invitedAt ?? new Date().toISOString(),
+          invitedAt: existing?.invitedAt ?? now,
         };
       });
     if (editing) {

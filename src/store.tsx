@@ -545,6 +545,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remoteProjectIdsRef = useRef(new Set<ID>());
+  const createAttemptedIdsRef = useRef(new Set<ID>());
   const remoteRevisionsRef = useRef(new Map<ID, number>());
   const syncQueuesRef = useRef(new Map<ID, Promise<void>>());
 
@@ -658,16 +659,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || user?.role !== "ADMIN") return;
     const project = state.projects.find((p) => p.id === state.currentProjectId);
-    if (!project || remoteProjectIdsRef.current.has(project.id)) return;
-    remoteProjectIdsRef.current.add(project.id);
+    if (!project || remoteProjectIdsRef.current.has(project.id) || createAttemptedIdsRef.current.has(project.id)) return;
+    createAttemptedIdsRef.current.add(project.id);
     apiCreateProject(project)
       .then((created) => {
+        remoteProjectIdsRef.current.add(created.id);
         remoteRevisionsRef.current.set(created.id, created.revision);
         dispatch({ type: "project/hydrate", project: created });
         setError(null);
       })
       .catch((requestError: Error) => {
-        remoteProjectIdsRef.current.delete(project.id);
         setError(requestError.message);
       });
   }, [state.currentProjectId, ready, user?.role]);
