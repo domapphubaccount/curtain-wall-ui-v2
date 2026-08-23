@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { useStore, uid } from "../store";
-import { Modal } from "./common";
+import { ConfirmDialog, Modal, skippedFilesMessage, type PendingConfirm } from "./common";
 import { filesToAttachments, formatBytes } from "../files";
 import { activeTimeEntry, formatDuration, totalTrackedMs } from "../time";
 import type { Attachment, ID, Priority, Story, StoryStatus, StoryType } from "../types";
@@ -43,12 +43,20 @@ export default function StoryModal({ story, defaultSprintId = null, onClose }: P
   const [pendingDependency, setPendingDependency] = useState<ID | "">("");
   const [attachments, setAttachments] = useState<Attachment[]>(story?.attachments ?? []);
   const [dragOver, setDragOver] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function addFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    const next = await filesToAttachments(files, uid);
+    const { attachments: next, skipped } = await filesToAttachments(files, uid);
     if (next.length) setAttachments((prev) => [...prev, ...next]);
+    if (skipped.length > 0) {
+      setPendingConfirm({
+        title: "File too large",
+        message: skippedFilesMessage(skipped),
+        mode: "notice",
+      });
+    }
   }
 
   function handleDrop(e: DragEvent) {
@@ -99,6 +107,7 @@ export default function StoryModal({ story, defaultSprintId = null, onClose }: P
   }
 
   return (
+    <>
     <Modal title={story ? `Edit ${story.key}` : "Create work item"} onClose={onClose}>
       {!canEdit && <div className="read-only-notice">You can view this task, but only its assignee or an administrator can edit it.</div>}
       <fieldset className="story-editor-fields" disabled={!canEdit}>
@@ -357,10 +366,17 @@ export default function StoryModal({ story, defaultSprintId = null, onClose }: P
           <button
             className="btn btn-danger left"
             onClick={() => {
-              if (confirm(`Delete ${story.key}? This cannot be undone.`)) {
-                dispatch({ type: "story/delete", id: story.id });
-                onClose();
-              }
+              setPendingConfirm({
+                title: "Delete work item",
+                message: `Delete ${story.key}? This cannot be undone.`,
+                mode: "confirm",
+                tone: "danger",
+                confirmLabel: "Delete",
+                onConfirm: () => {
+                  dispatch({ type: "story/delete", id: story.id });
+                  onClose();
+                },
+              });
             }}
           >
             Delete
@@ -372,6 +388,8 @@ export default function StoryModal({ story, defaultSprintId = null, onClose }: P
         </button>
       </div>
     </Modal>
+    {pendingConfirm && <ConfirmDialog {...pendingConfirm} onClose={() => setPendingConfirm(null)} />}
+    </>
   );
 }
 

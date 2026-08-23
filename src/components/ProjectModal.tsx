@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { apiListUsers } from "../api";
 import { uid, useStore } from "../store";
 import type { Member, SystemUser } from "../types";
-import { Modal } from "./common";
+import { ConfirmDialog, Modal, type PendingConfirm } from "./common";
 
 interface Props {
   mode: "create" | "settings";
@@ -25,6 +25,7 @@ export default function ProjectModal({ mode, onClose }: Props) {
   const [users, setUsers] = useState<SystemUser[]>([]);
   const [selectedUserIds, setSelectedUserIds] = useState(() => new Set(editing ? project.members.map((member) => member.userId) : []));
   const [error, setError] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
   useEffect(() => {
     apiListUsers().then(setUsers).catch((requestError: Error) => setError(requestError.message));
@@ -65,6 +66,7 @@ export default function ProjectModal({ mode, onClose }: Props) {
   }
 
   return (
+    <>
     <Modal title={editing ? "Project settings" : "New project"} onClose={onClose}>
       {error && <div className="form-error">{error}</div>}
       <div className="form-grid">
@@ -100,10 +102,17 @@ export default function ProjectModal({ mode, onClose }: Props) {
       <div className="modal-actions">
         {editing && (
           <button className="btn btn-danger left" disabled={state.projects.length <= 1} onClick={() => {
-            if (confirm(`Delete project "${project.name}" and all its items? This cannot be undone.`)) {
-              dispatch({ type: "project/delete", id: project.id });
-              onClose();
-            }
+            setPendingConfirm({
+              title: "Delete project",
+              message: `Delete project "${project.name}" and all its items? This cannot be undone.`,
+              mode: "confirm",
+              tone: "danger",
+              confirmLabel: "Delete project",
+              onConfirm: () => {
+                dispatch({ type: "project/delete", id: project.id });
+                onClose();
+              },
+            });
           }}>Delete project</button>
         )}
         <button className="btn" onClick={onClose}>Cancel</button>
@@ -112,5 +121,7 @@ export default function ProjectModal({ mode, onClose }: Props) {
         </button>
       </div>
     </Modal>
+    {pendingConfirm && <ConfirmDialog {...pendingConfirm} onClose={() => setPendingConfirm(null)} />}
+    </>
   );
 }

@@ -4,7 +4,7 @@ import { useAuth } from "../auth";
 import { MEMBER_COLORS } from "../data";
 import { uid, useStore } from "../store";
 import type { SystemRole, SystemUser } from "../types";
-import { Modal } from "./common";
+import { ConfirmDialog, Modal, type PendingConfirm } from "./common";
 
 function initials(name: string): string {
   return name.split(" ").map((part) => part[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
@@ -17,6 +17,7 @@ export default function Team() {
   const [showAdd, setShowAdd] = useState(false);
   const [editingUser, setEditingUser] = useState<SystemUser | null>(null);
   const [error, setError] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const isAdmin = user?.role === "ADMIN";
 
   function refreshUsers() {
@@ -50,9 +51,14 @@ export default function Team() {
               })()}
               {isAdmin && member.userId !== user?.id && (
                 <button className="btn btn-sm btn-ghost" onClick={() => {
-                  if (confirm(`Remove ${member.name} from this project? Their tasks will become unassigned.`)) {
-                    dispatch({ type: "member/remove", id: member.id });
-                  }
+                  setPendingConfirm({
+                    title: "Remove from project",
+                    message: `Remove ${member.name} from this project? Their tasks will become unassigned.`,
+                    mode: "confirm",
+                    tone: "danger",
+                    confirmLabel: "Remove",
+                    onConfirm: () => dispatch({ type: "member/remove", id: member.id }),
+                  });
                 }}>Remove</button>
               )}
             </div>
@@ -96,6 +102,7 @@ export default function Team() {
           onClose={() => setEditingUser(null)}
         />
       )}
+      {pendingConfirm && <ConfirmDialog {...pendingConfirm} onClose={() => setPendingConfirm(null)} />}
     </>
   );
 }

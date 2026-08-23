@@ -8,6 +8,7 @@ import {
   AttachmentBadge,
   Avatar,
   EpicChip,
+  ConfirmDialog,
   Modal,
   PointsBadge,
   PriorityIcon,
@@ -15,6 +16,7 @@ import {
   TimerControl,
   TypeIcon,
   formatDate,
+  type PendingConfirm,
 } from "./common";
 import StoryModal from "./StoryModal";
 import { useAuth } from "../auth";
@@ -45,6 +47,7 @@ export default function Backlog() {
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null); // sprint id or "backlog"
   const [epicFilter, setEpicFilter] = useState<ID | "">("");
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
   const openSprints = project.sprints.filter((sp) => sp.state !== "completed");
   const backlog = backlogStories(project).filter((s) => !epicFilter || s.epicId === epicFilter);
@@ -135,9 +138,14 @@ export default function Backlog() {
               <button
                 className="btn btn-sm btn-ghost"
                 onClick={() => {
-                  if (confirm(`Delete ${sprint.name}? Its items return to the backlog.`)) {
-                    dispatch({ type: "sprint/delete", id: sprint.id });
-                  }
+                  setPendingConfirm({
+                    title: "Delete sprint",
+                    message: `Delete ${sprint.name}? Its items return to the backlog.`,
+                    mode: "confirm",
+                    tone: "danger",
+                    confirmLabel: "Delete",
+                    onConfirm: () => dispatch({ type: "sprint/delete", id: sprint.id }),
+                  });
                 }}
               >
                 Delete
@@ -222,6 +230,7 @@ export default function Backlog() {
       {showSprintModal && <SprintModal onClose={() => setShowSprintModal(false)} />}
       {showEpicModal && <EpicModal onClose={() => setShowEpicModal(false)} />}
       {completing && <CompleteSprintModal sprint={completing} onClose={() => setCompleting(null)} />}
+      {pendingConfirm && <ConfirmDialog {...pendingConfirm} onClose={() => setPendingConfirm(null)} />}
     </>
   );
 }

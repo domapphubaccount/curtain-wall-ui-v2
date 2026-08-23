@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useStore } from "../store";
 import type { Epic, Member, Priority, Story, StoryType } from "../types";
@@ -119,24 +119,148 @@ export function Modal({
   onClose,
   children,
   narrow,
+  elevated,
+  describedBy,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   narrow?: boolean;
+  elevated?: boolean;
+  describedBy?: string;
 }) {
+  const titleId = useId();
   return (
     <div
-      className="modal-overlay"
+      className={`modal-overlay${elevated ? " elevated" : ""}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`modal${narrow ? " narrow" : ""}`}>
-        <h2>{title}</h2>
+      <div
+        className={`modal${narrow ? " narrow" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={describedBy}
+      >
+        <h2 id={titleId}>{title}</h2>
         {children}
       </div>
     </div>
+  );
+}
+
+export type PendingConfirm =
+  | {
+      title: string;
+      message: string;
+      mode: "confirm";
+      tone?: "danger" | "default";
+      confirmLabel?: string;
+      cancelLabel?: string;
+      onConfirm: () => void;
+    }
+  | {
+      title: string;
+      message: string;
+      mode: "notice";
+      tone?: "danger" | "default";
+      confirmLabel?: string;
+    };
+
+export function skippedFilesMessage(names: readonly string[]): string {
+  const listed = names.map((name) => `"${name}"`).join(", ");
+  const many = names.length !== 1;
+  return `${listed} ${many ? "are" : "is"} over the 5MB limit and ${many ? "were" : "was"} skipped.`;
+}
+
+export function ConfirmDialog(props: PendingConfirm & { onClose: () => void }) {
+  const { title, message, mode, tone = "default", confirmLabel, onClose } = props;
+  const cancelLabel = props.mode === "confirm" ? (props.cancelLabel ?? "Cancel") : "Cancel";
+  const messageId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<Element | null>(null);
+  const confirmedRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const isDangerConfirm = mode === "confirm" && tone === "danger";
+  const resolvedConfirmLabel = confirmLabel ?? (mode === "notice" ? "OK" : "Confirm");
+
+  useEffect(() => {
+    triggerRef.current = document.activeElement;
+    const initial = isDangerConfirm ? cancelRef.current : confirmRef.current;
+    initial?.focus();
+    return () => {
+      const trigger = triggerRef.current;
+      if (trigger instanceof HTMLElement && document.contains(trigger)) {
+        trigger.focus();
+      }
+    };
+  }, [isDangerConfirm]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const buttons = [cancelRef.current, confirmRef.current].filter(
+        (button): button is HTMLButtonElement => button != null
+      );
+      if (buttons.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (buttons.length === 1) {
+        buttons[0].focus();
+        return;
+      }
+      const currentIndex = buttons.findIndex((button) => button === document.activeElement);
+      const nextIndex = e.shiftKey
+        ? (currentIndex <= 0 ? buttons.length - 1 : currentIndex - 1)
+        : (currentIndex === buttons.length - 1 || currentIndex < 0 ? 0 : currentIndex + 1);
+      buttons[nextIndex].focus();
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
+  function handleConfirm() {
+    if (props.mode !== "confirm" || confirmedRef.current) return;
+    confirmedRef.current = true;
+    props.onConfirm();
+    onClose();
+  }
+
+  return (
+    <Modal title={title} onClose={onClose} narrow elevated describedBy={messageId}>
+      <p id={messageId} className="confirm-message">{message}</p>
+      <div className="modal-actions">
+        {mode === "confirm" && (
+          <button ref={cancelRef} className="btn" onClick={onClose}>
+            {cancelLabel}
+          </button>
+        )}
+        <button
+          ref={confirmRef}
+          className={isDangerConfirm ? "btn btn-danger-solid" : "btn btn-primary"}
+          onClick={mode === "notice" ? onClose : handleConfirm}
+        >
+          {resolvedConfirmLabel}
+        </button>
+      </div>
+    </Modal>
   );
 }
 

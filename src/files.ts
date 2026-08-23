@@ -18,19 +18,20 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-/** Reads files into Attachment records, skipping (with an alert) anything over the size cap. */
+/** Reads files into Attachment records, skipping anything over the size cap. */
 export async function filesToAttachments(
   files: FileList | File[],
   uid: () => string
-): Promise<Attachment[]> {
-  const out: Attachment[] = [];
+): Promise<{ attachments: Attachment[]; skipped: string[] }> {
+  const attachments: Attachment[] = [];
+  const skipped: string[] = [];
   for (const file of Array.from(files)) {
     if (file.size > MAX_ATTACHMENT_BYTES) {
-      alert(`"${file.name}" is over the 5MB limit and was skipped.`);
+      skipped.push(file.name);
       continue;
     }
     const dataUrl = await readAsDataUrl(file);
-    out.push({
+    attachments.push({
       id: uid(),
       name: file.name,
       mimeType: file.type,
@@ -39,5 +40,5 @@ export async function filesToAttachments(
       uploadedAt: new Date().toISOString(),
     });
   }
-  return out;
+  return { attachments, skipped };
 }

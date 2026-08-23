@@ -1343,6 +1343,7 @@ input, select, textarea { font: inherit; color: inherit; }
   z-index: 50;
   padding: 20px;
 }
+.modal-overlay.elevated { z-index: 60; }
 .modal {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1377,6 +1378,23 @@ input, select, textarea { font: inherit; color: inherit; }
 
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .modal-actions .left { margin-right: auto; }
+
+.confirm-message {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.btn-danger-solid {
+  background: color-mix(in srgb, var(--red) 72%, #4a1010);
+  border-color: color-mix(in srgb, var(--red) 72%, #4a1010);
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--red-soft), 0 2px 14px var(--red-soft);
+}
+.btn-danger-solid:hover {
+  filter: brightness(1.08);
+}
 
 .ac-list { display: flex; flex-direction: column; gap: 6px; }
 .ac-item { display: flex; gap: 6px; align-items: center; }

@@ -3,7 +3,7 @@ import { uid, useStore } from "../store";
 import { filesToAttachments, formatBytes } from "../files";
 import type { Attachment, ID, Story, WBEdge, WBGroup, WBNode, WBShape, Whiteboard } from "../types";
 import { FONT_OPTIONS, NOTE_COLORS, PEN_COLORS, TEXT_COLORS } from "../types";
-import { Avatar, Modal, PointsBadge, PriorityIcon, TypeIcon } from "./common";
+import { Avatar, ConfirmDialog, Modal, PointsBadge, PriorityIcon, TypeIcon, skippedFilesMessage, type PendingConfirm } from "./common";
 import StoryModal from "./StoryModal";
 import { useAuth } from "../auth";
 
@@ -209,6 +209,7 @@ export default function Whiteboard() {
   const [replaceTarget, setReplaceTarget] = useState<ID | null>(null);
   const [dropHover, setDropHover] = useState(false);
   const [htmlEditNodeId, setHtmlEditNodeId] = useState<ID | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
 
   const [activeDragKind, setActiveDragKind] = useState<DragInfo["kind"] | null>(null);
   const dragInfo = useRef<DragInfo | null>(null);
@@ -436,6 +437,7 @@ export default function Whiteboard() {
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (pendingConfirm) return;
       if (e.key === "Escape") {
         setMultiSelected(new Set());
         setSelected(null);
@@ -451,7 +453,7 @@ export default function Whiteboard() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, dispatch]);
+  }, [selected, dispatch, pendingConfirm]);
 
   useEffect(() => {
     if (!justAddedNoteId) return;
@@ -744,10 +746,20 @@ export default function Whiteboard() {
     setHtmlEditNodeId(id);
   }
 
+  function notifySkipped(skipped: string[]) {
+    if (skipped.length === 0) return;
+    setPendingConfirm({
+      title: "File too large",
+      message: skippedFilesMessage(skipped),
+      mode: "notice",
+    });
+  }
+
   async function handleFilePick(files: FileList | null) {
     if (!files || files.length === 0) return;
-    const attachments = await filesToAttachments(files, uid);
+    const { attachments, skipped } = await filesToAttachments(files, uid);
     addFileNodes(attachments);
+    notifySkipped(skipped);
   }
 
   async function handleCanvasFileDrop(e: React.DragEvent) {
@@ -755,8 +767,9 @@ export default function Whiteboard() {
     e.preventDefault();
     setDropHover(false);
     const pt = toCanvas(e.clientX, e.clientY);
-    const attachments = await filesToAttachments(e.dataTransfer.files, uid);
+    const { attachments, skipped } = await filesToAttachments(e.dataTransfer.files, uid);
     addFileNodes(attachments, pt);
+    notifySkipped(skipped);
   }
 
   function pickTask(story: Story) {
@@ -824,9 +837,14 @@ export default function Whiteboard() {
                 className="wb-board-tab-close"
                 title="Delete this whiteboard"
                 onClick={() => {
-                  if (confirm(`Delete whiteboard "${b.name}"? This cannot be undone.`)) {
-                    dispatch({ type: "wb/deleteBoard", id: b.id });
-                  }
+                  setPendingConfirm({
+                    title: "Delete whiteboard",
+                    message: `Delete whiteboard "${b.name}"? This cannot be undone.`,
+                    mode: "confirm",
+                    tone: "danger",
+                    confirmLabel: "Delete",
+                    onConfirm: () => dispatch({ type: "wb/deleteBoard", id: b.id }),
+                  });
                 }}
               >
                 ✕
@@ -1526,8 +1544,10 @@ export default function Whiteboard() {
             onChange={async (e) => {
               const files = e.target.files;
               if (files && files.length && replaceTarget) {
-                const [att] = await filesToAttachments(files, uid);
+                const { attachments, skipped } = await filesToAttachments(files, uid);
+                const [att] = attachments;
                 if (att) dispatch({ type: "wb/updateNode", id: replaceTarget, patch: { attachment: att } });
+                notifySkipped(skipped);
               }
               setReplaceTarget(null);
               e.target.value = "";
@@ -1538,7 +1558,14 @@ export default function Whiteboard() {
               className="wb-tool-btn"
               title="Clear all drawings"
               onClick={() => {
-                if (confirm("Clear all pen drawings from this whiteboard?")) dispatch({ type: "wb/clearDrawings" });
+                setPendingConfirm({
+                  title: "Clear drawings",
+                  message: "Clear all pen drawings from this whiteboard?",
+                  mode: "confirm",
+                  tone: "danger",
+                  confirmLabel: "Clear",
+                  onConfirm: () => dispatch({ type: "wb/clearDrawings" }),
+                });
               }}
             >
               🗑
@@ -1570,6 +1597,7 @@ export default function Whiteboard() {
       })()}
       </>
       )}
+      {pendingConfirm && <ConfirmDialog {...pendingConfirm} onClose={() => setPendingConfirm(null)} />}
     </>
   );
 }

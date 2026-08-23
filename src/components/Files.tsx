@@ -3,18 +3,27 @@ import type { DragEvent } from "react";
 import { useStore, uid } from "../store";
 import { filesToAttachments, formatBytes } from "../files";
 import { useAuth } from "../auth";
+import { ConfirmDialog, skippedFilesMessage, type PendingConfirm } from "./common";
 
 export default function Files() {
   const { project, dispatch } = useStore();
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [dragOver, setDragOver] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function addFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-    const next = await filesToAttachments(files, uid);
+    const { attachments: next, skipped } = await filesToAttachments(files, uid);
     if (next.length) dispatch({ type: "file/add", files: next });
+    if (skipped.length > 0) {
+      setPendingConfirm({
+        title: "File too large",
+        message: skippedFilesMessage(skipped),
+        mode: "notice",
+      });
+    }
   }
 
   function handleDrop(e: DragEvent) {
@@ -102,9 +111,14 @@ export default function Files() {
                     const warning = usedIn.length
                       ? ` Tasks that already attached it keep their own copy, but you won't be able to attach it again.`
                       : "";
-                    if (confirm(`Delete "${f.name}" from the project folder?${warning}`)) {
-                      dispatch({ type: "file/delete", id: f.id });
-                    }
+                    setPendingConfirm({
+                      title: "Delete file",
+                      message: `Delete "${f.name}" from the project folder?${warning}`,
+                      mode: "confirm",
+                      tone: "danger",
+                      confirmLabel: "Delete",
+                      onConfirm: () => dispatch({ type: "file/delete", id: f.id }),
+                    });
                   }}
                 >
                   ✕
@@ -114,6 +128,7 @@ export default function Files() {
           })}
         </div>
       )}
+      {pendingConfirm && <ConfirmDialog {...pendingConfirm} onClose={() => setPendingConfirm(null)} />}
     </>
   );
 }
